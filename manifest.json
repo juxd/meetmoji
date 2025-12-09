@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "MeetMoji Captions",
+  "description": "Transforms Google Meet captions into emoji-enhanced text.",
+  "version": "0.1.0",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://meet.google.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

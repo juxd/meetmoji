@@ -9,6 +9,7 @@
         "https://meet.google.com/*"
       ],
       "js": [
+        "emoji-map.js",
         "content.js"
       ],
       "run_at": "document_idle"

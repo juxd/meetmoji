@@ -5,27 +5,7 @@
   window.__meetMojiInitialized = true;
   console.debug('[MeetMoji] Initialized.');
 
-  const EMOJI_MAP = {
-    hello: '👋',
-    hi: '👋',
-    thanks: '🙏',
-    thank: '🙏',
-    love: '❤️',
-    fire: '🔥',
-    idea: '💡',
-    yes: '✅',
-    no: '❌',
-    question: '❓',
-    wow: '😮',
-    happy: '😊',
-    sad: '😢',
-    laugh: '😂',
-    lol: '😂',
-    cool: '😎',
-    party: '🎉',
-    good: '👍',
-    great: '🌟'
-  };
+  const EMOJI_MAP = window.__meetMojiEmojiMap || {};
 
   const state = {
     overlayEl: null,
@@ -35,18 +15,35 @@
 
   const OVERLAY_ID = 'meetmoji-overlay';
 
-  function escapeRegExp(value) {
-    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  function normalizeWord(word) {
+    if (!word) {
+      return '';
+    }
+    return word.toLowerCase().replace(/^[^a-z0-9]+|[^a-z0-9]+$/gi, '');
   }
 
   function translateToEmojis(text) {
     if (!text) {
       return '';
     }
-    return Object.entries(EMOJI_MAP).reduce((result, [word, emoji]) => {
-      const pattern = new RegExp(`\\b${escapeRegExp(word)}\\b`, 'gi');
-      return result.replace(pattern, () => emoji);
-    }, text);
+    return text.replace(/\b[\w']+\b/gi, match => {
+      const normalized = normalizeWord(match);
+      if (!normalized) {
+        return match;
+      }
+      return EMOJI_MAP[normalized] ?? match;
+    });
+  }
+
+  function trimToLastWords(text, limit = 50) {
+    if (!text) {
+      return '';
+    }
+    const words = text.trim().split(/\s+/);
+    if (words.length <= limit) {
+      return text.trim();
+    }
+    return words.slice(words.length - limit).join(' ');
   }
 
   function ensureOverlay(target) {
@@ -96,13 +93,12 @@
       return;
     }
 
-    const translated = translateToEmojis(text);
     const overlay = ensureOverlay(target);
     if (!overlay) {
       return;
     }
     overlay.style.display = 'block';
-    overlay.textContent = translated;
+    overlay.textContent = text;
   }
 
   function getCaptionText(el) {
@@ -158,6 +154,7 @@
       if (!captionsRoot) {
         console.debug('[MeetMoji] Caption root not found this tick.');
         updateOverlay('', null);
+        state.lastCaptionText = '';
         return;
       }
       console.debug('[MeetMoji] Caption root:', captionsRoot);
@@ -165,6 +162,7 @@
       if (!firstChild) {
         console.debug('[MeetMoji] Caption first child missing.');
         updateOverlay('', captionsRoot);
+        state.lastCaptionText = '';
         return;
       }
       const secondChild = getFirstDivChild(firstChild)?.nextElementSibling || null;
@@ -172,10 +170,31 @@
         console.debug('[MeetMoji] Candidate caption element:', secondChild);
       } else {
         console.debug('[MeetMoji] Candidate caption element missing this tick.');
+        updateOverlay('', captionsRoot);
+        state.lastCaptionText = '';
+        return;
       }
-      const text = getCaptionText(secondChild);
-      logCaptionText(text);
-      updateOverlay(text, captionsRoot);
+      const currentDomText = getCaptionText(secondChild);
+      if (!currentDomText) {
+        console.debug('[MeetMoji] Caption element has no text this tick.');
+        updateOverlay('', captionsRoot);
+        state.lastCaptionText = '';
+        return;
+      }
+      const trimmedText = trimToLastWords(currentDomText);
+      if (!trimmedText) {
+        updateOverlay('', captionsRoot);
+        state.lastCaptionText = '';
+        return;
+      }
+      const translatedText = translateToEmojis(trimmedText);
+      if (state.lastCaptionText === trimmedText) {
+        updateOverlay(translatedText, captionsRoot);
+        return;
+      }
+      logCaptionText(trimmedText);
+      state.lastCaptionText = trimmedText;
+      updateOverlay(translatedText, captionsRoot);
     }, 1000);
 
     window.addEventListener('unload', () => {
